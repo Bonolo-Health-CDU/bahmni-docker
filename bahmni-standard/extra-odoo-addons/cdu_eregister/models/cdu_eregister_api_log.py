@@ -11,6 +11,7 @@ class CduEregisterApiLog(models.Model):
             ("TEST_CONNECTION", "Test Connection"),
             ("PULL_TASKS", "Pull New Prescriptions"),
             ("READ_RESOURCE", "Read Resource"),
+            ("READ_VISIT", "Read Visit Answers"),
             ("INGEST", "Ingest Prescription"),
             ("PUSH_STATUS", "Publish Status"),
             ("CHECK_CANCELLATIONS", "Check Cancellations"),

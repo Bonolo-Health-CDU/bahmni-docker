@@ -33,6 +33,11 @@ _logger = logging.getLogger(__name__)
 # the previous run was in flight is not missed. Processing is idempotent.
 CANCELLATION_OVERLAP = timedelta(minutes=10)
 
+# Filled from the visit form answers; see _apply_resubmission.
+VISIT_ANSWER_FIELDS = ("next_clinical_visit_date", "has_allergies", "allergies")
+# Bookkeeping fields, not reported as changes on a resubmission.
+TECHNICAL_FIELDS = ("eregister_visit_answers_state", "fhir_authored_on", "fhir_encounter_id")
+
 # One pull at a time across workers (scheduled, systray button, settings):
 # a Postgres session lock, which survives the per-prescription commits.
 PULL_LOCK_KEY = 7150001
@@ -232,6 +237,8 @@ class CduEregisterSync(models.AbstractModel):
             self._commit(commit)
             self.push_prescription_status(prescription)
             self._commit(commit)
+        # Visit answers arrive a few seconds after the prescription bundle.
+        self.env["cdu.eregister.visit"].fill_pending(commit=commit)
         return summary
 
     def _ingest_task(self, task, index, cache):
@@ -315,7 +322,10 @@ class CduEregisterSync(models.AbstractModel):
             "collection_point_id": collection_point.id if collection_point else False,
             "drug_pickup_point_raw": pickup_point_name or False,
             "prescriber_name": (medication_request.get("requester") or {}).get("display") or False,
+            # Filled in later from the visit form answers (cdu.eregister.visit).
+            "eregister_visit_answers_state": "pending",
         }
+        values.update(self.env["cdu.eregister.visit"].prescription_link_values(medication_request))
         values.update(self._allergy_values(patient.get("id")))
         if not values["prescription_date"]:
             raise UserError(_("The prescription has no authoredOn date."))
@@ -347,9 +357,17 @@ class CduEregisterSync(models.AbstractModel):
 
     def _apply_resubmission(self, prescription, values):
         """The facility corrected a returned prescription and re-sent it."""
+        # Fields the visit answers fill: an empty value in the amended
+        # prescription doesn't wipe an answer already received. The visit is
+        # looked up again, since the amendment may come from a new visit.
+        values = {
+            key: value
+            for key, value in values.items()
+            if not (key in VISIT_ANSWER_FIELDS and value in (False, None, "", "unknown"))
+        }
         changed = []
         for field_name, new_value in values.items():
-            if field_name in ("intake_source", "eregister_order_uuid"):
+            if field_name in ("intake_source", "eregister_order_uuid") or field_name in TECHNICAL_FIELDS:
                 continue
             field = prescription._fields[field_name]
             old_value = prescription[field_name]

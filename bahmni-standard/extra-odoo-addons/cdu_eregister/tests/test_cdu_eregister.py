@@ -59,6 +59,10 @@ class FakeFhirServer:
                 and resource["patient"]["reference"] == patient
             ]
             return 200, json.dumps({"resourceType": "Bundle", "type": "searchset", "entry": entries})
+        if path == "Encounter":
+            return 200, json.dumps(self._search_encounters(params or {}))
+        if path == "Observation":
+            return 200, json.dumps(self._search_observations(params or {}))
         if path in self.resources:
             return 200, json.dumps(self.resources[path])
         return 404, json.dumps(
@@ -80,6 +84,53 @@ class FakeFhirServer:
             if "Task:patient" in (params.get("_include") or []):
                 entries.append({"resource": self.resources[task["for"]["reference"]], "search": {"mode": "include"}})
         return {"resourceType": "Bundle", "type": "searchset", "total": len(matches), "entry": entries}
+
+    def _of_type(self, resource_type):
+        return [resource for resource in self.resources.values() if resource["resourceType"] == resource_type]
+
+    @staticmethod
+    def _searchset(resources):
+        return {
+            "resourceType": "Bundle",
+            "type": "searchset",
+            "total": len(resources),
+            "entry": [{"resource": resource, "search": {"mode": "match"}} for resource in resources],
+        }
+
+    def _search_encounters(self, params):
+        """subject and date=ge{day}, as the CDU searches."""
+        day = (params.get("date") or "ge0000")[2:]
+        return self._searchset(
+            [
+                encounter
+                for encounter in self._of_type("Encounter")
+                if encounter["subject"]["reference"] == params.get("subject")
+                and encounter.get("period", {}).get("start", "")[:10] >= day
+            ]
+        )
+
+    def _search_observations(self, params):
+        """encounter, or subject + code (comma = OR), _sort=-date, _count."""
+        matches = self._of_type("Observation")
+        if params.get("encounter"):
+            matches = [obs for obs in matches if obs.get("encounter", {}).get("reference") == params["encounter"]]
+        if params.get("subject"):
+            matches = [obs for obs in matches if obs.get("subject", {}).get("reference") == params["subject"]]
+        if params.get("code"):
+            wanted = {tuple(code.split("|", 1)) for code in params["code"].split(",")}
+            matches = [
+                obs
+                for obs in matches
+                if wanted & {(coding.get("system"), coding.get("code")) for coding in obs["code"].get("coding", [])}
+            ]
+        if params.get("_sort") == "-date":
+            matches.sort(key=lambda obs: obs.get("effectiveDateTime", ""), reverse=True)
+        if params.get("_count"):
+            matches = matches[: int(params["_count"])]
+        return self._searchset(matches)
+
+    def delete(self, reference):
+        self.resources.pop(reference, None)
 
     def _put(self, path, body, headers):
         if self.put_failure:
