@@ -85,6 +85,12 @@ services:
       context: ./docker/odoo
       args:
         ODOO_IMAGE_TAG: '${ODOO_IMAGE_TAG:?[ERROR]}'
+    # The Bahmni image's default command is `odoo -u all -i <bahmni modules>`. With -i,
+    # every module that depends on those (all CDU modules) loads its data in "init" mode,
+    # which ignores noupdate="1": each start reset CDU settings (e.g. cdu.eregister.base_url),
+    # crons, sequences and label templates to their XML defaults. Start Odoo without -i/-u;
+    # upgrade modules explicitly (see README). ODOO_STARTUP_ARGS is for a first install only.
+    command: odoo --without-demo=all ${ODOO_STARTUP_ARGS:-}
     ports:
       - '8069:8069'
     volumes:
