@@ -49,6 +49,13 @@ Off the main path:
 
 ### Common tasks
 
+The Odoo image is built from `docker/odoo/Dockerfile`, which adds the Python library `openpyxl` to the Bahmni image (the CDU's report import needs it). Rebuild it after pulling changes to that file. The Bahmni image exists only for linux/amd64, so on an Apple Silicon Mac set the platform:
+
+```shell
+DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose --env-file .env build odoo
+docker compose --env-file .env up -d odoo
+```
+
 Run these from `bahmni-standard`. `docker compose exec` skips the image's entrypoint, so pass the database connection yourself; the container already has it in `HOST`, `USER` and `PASSWORD`.
 
 Upgrade a CDU module after pulling changes (the database is `ODOO_DB_NAME` in `.env`, `odoo` by default):

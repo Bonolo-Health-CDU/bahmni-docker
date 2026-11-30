@@ -12,6 +12,12 @@
                         class="btn-secondary"
                         groups="cdu_prescription.group_cdu_admin"
                         attrs="{'invisible': ['|', ('intake_source', '!=', 'eregister_fhir'), ('eregister_cancelled', '=', True)]}"/>
+                <button name="action_refresh_eregister_visit"
+                        string="Check eRegister Again"
+                        type="object"
+                        class="btn-secondary"
+                        groups="cdu_prescription.group_cdu_data_clerk,cdu_prescription.group_cdu_dispensing_officer,cdu_prescription.group_cdu_admin"
+                        attrs="{'invisible': ['|', ('intake_source', '!=', 'eregister_fhir'), ('state', 'not in', ('awaiting_verification', 'awaiting_validation'))]}"/>
             </xpath>
             <xpath expr="//div[hasclass('o_cdu_record_hero')]" position="before">
                 <field name="intake_source" invisible="1"/>
@@ -22,11 +28,39 @@
                     The facility cancelled this prescription after CDU production started.
                     Decide whether to stop it, then cancel it here if needed.
                 </div>
+                <field name="eregister_visit_answers_state" invisible="1"/>
+                <field name="eregister_date_warning" invisible="1"/>
+                <field name="eregister_phone_warning" invisible="1"/>
+                <div class="alert alert-info" role="status"
+                     attrs="{'invisible': ['|', ('eregister_visit_answers_state', '!=', 'pending'), ('state', '!=', 'awaiting_verification')]}">
+                    <strong>Waiting for eRegister's visit answers.</strong>
+                    Visit type, follow-up date and allergies usually arrive within a few minutes, and fill in by themselves.
+                </div>
+                <div class="alert alert-warning" role="alert"
+                     attrs="{'invisible': ['|', ('eregister_visit_answers_state', '!=', 'not_received'), ('state', 'not in', ('awaiting_verification', 'awaiting_validation'))]}">
+                    <strong>Visit answers not received from eRegister.</strong>
+                    Check the visit type, next clinical appointment and allergies with the facility before verifying.
+                </div>
+                <div class="alert alert-warning" role="alert"
+                     attrs="{'invisible': ['|', ('eregister_date_warning', '=', False), ('state', 'not in', ('awaiting_verification', 'awaiting_validation'))]}">
+                    <strong>Check the dates.</strong>
+                    <field name="eregister_date_warning" readonly="1" nolabel="1"/>.
+                    The order must be: prescription date, then pickup date, then next clinical appointment.
+                </div>
+                <div class="alert alert-warning" role="alert"
+                     attrs="{'invisible': ['|', ('eregister_phone_warning', '=', False), ('state', 'not in', ('awaiting_verification', 'awaiting_validation'))]}">
+                    <strong>No phone number for an e-locker pickup.</strong>
+                    The patient needs a phone to collect from an e-locker. Call the facility for the patient's number.
+                </div>
                 <div class="alert alert-warning" role="alert"
                      attrs="{'invisible': [('fhir_sync_state', '!=', 'failed')]}">
                     <strong>Status not published to eRegister.</strong>
                     <field name="fhir_sync_error" readonly="1" nolabel="1"/>
                 </div>
+            </xpath>
+            <!-- Excluded from the eRegister contract (decision 6): not sent, so not shown. -->
+            <xpath expr="//field[@name='hiv_diagnosis_date']" position="attributes">
+                <attribute name="attrs">{'invisible': [('intake_source', '=', 'eregister_fhir')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='report_run_id']" position="before">
                 <field name="intake_source"/>
@@ -39,6 +73,16 @@
                             <field name="fhir_task_id"/>
                             <field name="fhir_medication_request_id"/>
                             <field name="fhir_patient_id"/>
+                            <field name="fhir_encounter_id"/>
+                            <field name="fhir_authored_on"/>
+                        </group>
+                        <group string="Visit Answers">
+                            <field name="eregister_visit_answers_state" widget="badge"
+                                   decoration-success="eregister_visit_answers_state == 'received'"
+                                   decoration-info="eregister_visit_answers_state == 'pending'"
+                                   decoration-warning="eregister_visit_answers_state == 'not_received'"/>
+                            <field name="eregister_visit_checked_at"/>
+                            <field name="eregister_pickup_type"/>
                         </group>
                         <group string="Status Published to eRegister">
                             <field name="fhir_sync_state" widget="badge"
