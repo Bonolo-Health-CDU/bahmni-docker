@@ -42,7 +42,7 @@ eRegister sends the prescription bundle first, then the visit: an Encounter with
 | Any known drug allergies, and "If yes, please specify" | Has allergies, and Allergies. Allergy records (AllergyIntolerance) take precedence |
 | Pick-up District | E-locker district. Fallback: the collection point's town |
 | Pick-up Locker Type | Pick-up Locker Type (eRegister tab) |
-| Latest viral load (LOINC 25836-8, any visit) | Latest VL result and collection date. A newer result replaces an older one |
+| Latest viral load, from any visit: eRegister's "HIVTC, Viral Load Result" answer (or LOINC 25836-8) | Latest VL result: `>= 20 copies/mL`, `< 20 copies/mL` or `Undetectable`. Latest VL collection date: the "Blood drawn date" answered on the same visit, else the visit's date. A newer result replaces an older one |
 
 - **Finding the visit:** `MedicationRequest.encounter` when eRegister sets it; otherwise the patient's Encounter whose start equals the prescription's `authoredOn`.
 - **When:** at the end of every pull, while the prescription is *awaiting verification*, for up to 24 hours (`VISIT_ANSWERS_RETRY_HOURS`). Then it is marked *Not received* and the form shows a warning. **Check eRegister Again** on the prescription looks again at any time.

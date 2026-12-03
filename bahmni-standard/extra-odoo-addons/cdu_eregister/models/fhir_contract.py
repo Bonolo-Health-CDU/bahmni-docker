@@ -125,9 +125,19 @@ VISIT_TYPE_LABELS = {
 }
 
 # Viral load: the patient's latest result, whichever visit it came from.
+# eRegister's form records the result as one of three answers, with the
+# date the blood was drawn as a separate answer on the same visit.
+CONCEPT_VL_RESULT = "31cad86d-33be-4595-bb44-32b5bb9b1849"           # HIVTC, Viral Load Result
+CONCEPT_VL_BLOOD_DRAWN = "3954630b-6422-4558-a3ba-333111c4587a"      # HIVTC, Viral Load Blood drawn date
+VL_RESULT_ANSWERS = {
+    "167589df-be32-47c5-a0b4-bf7990011a9d": ">= 20 copies/mL",       # >=20
+    "bfe3610a-82d2-4031-997e-82011f4d997c": "< 20 copies/mL",        # <20
+    "3e95557e-1110-4d33-b328-0e15a172e7b8": "Undetectable",
+}
 VIRAL_LOAD_CODES = (
     (LOINC_SYSTEM, "25836-8"),
     (CIEL_SYSTEM, "856"),
+    (EREGISTER_CONCEPT_SYSTEM, CONCEPT_VL_RESULT),
 )
 
 # How long the CDU keeps looking for visit answers that haven't arrived.
