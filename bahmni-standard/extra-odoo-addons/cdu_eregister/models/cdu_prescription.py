@@ -54,6 +54,33 @@ class CduPrescription(models.Model):
         tracking=True,
     )
     eregister_cancelled_at = fields.Datetime(readonly=True, copy=False)
+    # Visit form answers (contract 0.4.0): eRegister sends the visit a few
+    # seconds after the prescription; see models/cdu_eregister_visit.py.
+    fhir_authored_on = fields.Char(
+        string="Written At (FHIR)",
+        readonly=True,
+        copy=False,
+        help="MedicationRequest.authoredOn, used to find the visit the prescription came from.",
+    )
+    fhir_encounter_id = fields.Char(string="FHIR Encounter ID", readonly=True, copy=False)
+    eregister_visit_answers_state = fields.Selection(
+        [
+            ("not_applicable", "Not applicable"),
+            ("pending", "Waiting for eRegister"),
+            ("received", "Received"),
+            ("not_received", "Not received"),
+        ],
+        string="Visit Answers",
+        default="not_applicable",
+        required=True,
+        readonly=True,
+        copy=False,
+        index=True,
+    )
+    eregister_visit_checked_at = fields.Datetime(string="Visit Answers Last Checked", readonly=True, copy=False)
+    eregister_pickup_type = fields.Char(string="Pick-up Locker Type", readonly=True, copy=False)
+    eregister_date_warning = fields.Char(compute="_compute_eregister_warnings")
+    eregister_phone_warning = fields.Boolean(compute="_compute_eregister_warnings")
     eregister_api_log_ids = fields.One2many(
         "cdu.eregister.api.log",
         "prescription_id",
@@ -68,6 +95,38 @@ class CduPrescription(models.Model):
             "This eRegister order has already been received.",
         ),
     ]
+
+    @api.depends(
+        "intake_source",
+        "prescription_date",
+        "next_drug_pickup_date",
+        "next_clinical_visit_date",
+        "patient_phone",
+        "secondary_contact",
+        "collection_point_id.point_type",
+        "eregister_pickup_type",
+    )
+    def _compute_eregister_warnings(self):
+        """Warnings for the data clerk. They never block verification."""
+        for prescription in self:
+            problems = []
+            if prescription.intake_source == "eregister_fhir":
+                written = prescription.prescription_date
+                pickup = prescription.next_drug_pickup_date
+                visit = prescription.next_clinical_visit_date
+                if written and pickup and pickup <= written:
+                    problems.append(_("the pickup date is not after the prescription date"))
+                if pickup and visit and visit <= pickup:
+                    problems.append(_("the next clinical appointment is not after the pickup date"))
+            prescription.eregister_date_warning = "; ".join(problems).capitalize() if problems else False
+            e_locker = prescription.collection_point_id.point_type == "e_locker" or (
+                (prescription.eregister_pickup_type or "").replace("-", "").strip().lower() == "elocker"
+            )
+            prescription.eregister_phone_warning = (
+                prescription.intake_source == "eregister_fhir"
+                and e_locker
+                and not (prescription.patient_phone or prescription.secondary_contact)
+            )
 
     def write(self, vals):
         result = super().write(vals)
@@ -152,6 +211,29 @@ class CduPrescription(models.Model):
                 "type": "success" if ok else "warning",
                 "sticky": not ok,
                 "next": {"type": "ir.actions.act_window_close"},
+            },
+        }
+
+    def action_refresh_eregister_visit(self):
+        """Look for eRegister's visit answers and the latest viral load now."""
+        self.ensure_one()
+        self._ensure_cdu_groups(
+            "cdu_prescription.group_cdu_data_clerk",
+            "cdu_prescription.group_cdu_dispensing_officer",
+        )
+        found = self.env["cdu.eregister.visit"].sudo().refresh(self.sudo())
+        if found and self.eregister_visit_answers_state != "received":
+            self.sudo().write({"eregister_visit_answers_state": "received"})
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("eRegister"),
+                "message": _("Visit answers received.") if found else _(
+                    "eRegister hasn't sent the visit answers for this prescription yet."
+                ),
+                "type": "success" if found else "warning",
+                "next": {"type": "ir.actions.client", "tag": "reload"},
             },
         }
 

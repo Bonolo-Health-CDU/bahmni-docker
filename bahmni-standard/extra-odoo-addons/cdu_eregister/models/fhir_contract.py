@@ -86,3 +86,59 @@ REJECTION_REASON_CODES = {
     "duplicate_prescription": "duplicate",
     "out_of_stock": "out-of-stock",
 }
+
+# ----------------------------------------------------------------------
+# Visit form answers and the latest viral load (contract 0.4.0, Exchange
+# workflow page, "Visit form answers" and "Latest viral load"). eRegister
+# sends these as Observations on the visit's Encounter, not in the
+# prescription bundle. eRegister confirmed its concept codes are the same
+# on every facility.
+# ----------------------------------------------------------------------
+EREGISTER_CONCEPT_SYSTEM = "http://health.gov.ls/fhir/CodeSystem/eregister-concept"
+CIEL_SYSTEM = "https://openconceptlab.org/orgs/CIEL/sources/CIEL"
+LOINC_SYSTEM = "http://loinc.org"
+
+# Questions on the "Bonolo Health" form (eRegister concept UUIDs)
+CONCEPT_VISIT_TYPE = "b852cc59-30d0-4ac4-b793-778cb36f2922"          # Type of Visit
+CONCEPT_FOLLOW_UP_DATE = "88489023-783b-4021-b7a9-05ca9877bf67"      # ART, Follow-up date
+CIEL_FOLLOW_UP_DATE = "5096"                                         # the same question in CIEL
+CONCEPT_ANY_ALLERGIES = "0ddc8607-586a-4beb-bd78-c22f45a08054"       # Any known drug allergies
+CONCEPT_ALLERGY_DETAILS = "9e29ee3b-c125-457e-b333-0461db54079a"     # If yes, please specify
+CONCEPT_PICKUP_DISTRICT = "79186178-1fed-4645-9d12-bfac0956ac56"     # Pick-up District
+CONCEPT_LOCKER_TYPE = "c128a7a7-45e9-4313-a49a-75b67b060456"         # Pick-up Locker Type
+
+# Answers
+ANSWER_YES = "a2065636-5326-40f5-aed6-0cc2cca81ccc"
+ANSWER_NO = "b497171e-0410-4d8d-bbd4-7e1a8f8b504e"
+ANSWER_E_LOCKER = "59b6f57b-770c-4168-9a79-f910dd6cb19f"
+# Type of Visit answer -> cdu.prescription.new_or_revisit. eRegister's codes
+# for Revisit and Restarted are still to be confirmed (open decision 10);
+# until then those answers are matched by their label.
+VISIT_TYPE_ANSWERS = {
+    "c20d29b8-10ae-4503-acc5-616f9360ddd0": "new",
+}
+VISIT_TYPE_LABELS = {
+    "new": "new",
+    "revisit": "revisit",
+    "restarted": "restarted",
+    "restart": "restarted",
+}
+
+# Viral load: the patient's latest result, whichever visit it came from.
+# eRegister's form records the result as one of three answers, with the
+# date the blood was drawn as a separate answer on the same visit.
+CONCEPT_VL_RESULT = "31cad86d-33be-4595-bb44-32b5bb9b1849"           # HIVTC, Viral Load Result
+CONCEPT_VL_BLOOD_DRAWN = "3954630b-6422-4558-a3ba-333111c4587a"      # HIVTC, Viral Load Blood drawn date
+VL_RESULT_ANSWERS = {
+    "167589df-be32-47c5-a0b4-bf7990011a9d": ">= 20 copies/mL",       # >=20
+    "bfe3610a-82d2-4031-997e-82011f4d997c": "< 20 copies/mL",        # <20
+    "3e95557e-1110-4d33-b328-0e15a172e7b8": "Undetectable",
+}
+VIRAL_LOAD_CODES = (
+    (LOINC_SYSTEM, "25836-8"),
+    (CIEL_SYSTEM, "856"),
+    (EREGISTER_CONCEPT_SYSTEM, CONCEPT_VL_RESULT),
+)
+
+# How long the CDU keeps looking for visit answers that haven't arrived.
+VISIT_ANSWERS_RETRY_HOURS = 24
