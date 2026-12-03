@@ -245,6 +245,53 @@ class TestVisitAnswers(EregisterFixture):
         self.assertEqual(prescription.latest_vl_result, "Target not detected")
         self.assertEqual(prescription.latest_vl_collection_date, date(2026, 9, 20))
 
+    def _add_eregister_viral_load(self, encounter_id, visit_start, answer, drawn=None):
+        """As eRegister's form sends it: the result as an answer, the blood drawn date beside it."""
+        encounter = {"reference": "Encounter/%s" % encounter_id}
+        common = {
+            "resourceType": "Observation",
+            "status": "final",
+            "subject": {"reference": "Patient/10"},
+            "encounter": encounter,
+            "effectiveDateTime": visit_start,
+        }
+        self.server.add(
+            dict(common, id="%s-vl" % encounter_id, code=concept(fc.CONCEPT_VL_RESULT, "HIVTC, Viral Load Result"),
+                 valueCodeableConcept=concept(*answer))
+        )
+        if drawn:
+            self.server.add(
+                dict(common, id="%s-drawn" % encounter_id,
+                     code=concept(fc.CONCEPT_VL_BLOOD_DRAWN, "HIVTC, Viral Load Blood drawn date"),
+                     valueDateTime=drawn)
+            )
+
+    def test_eregisters_viral_load_answer_and_blood_drawn_date(self):
+        self._add_viral_load("vl-1", "2026-03-01T09:00:00+02:00", valueQuantity={"value": 1200.0, "unit": "copies/ml"})
+        self._add_eregister_viral_load(
+            "30", "2026-09-20T10:15:30+02:00", ("bfe3610a-82d2-4031-997e-82011f4d997c", "Less than 20"),
+            drawn="2026-09-18T10:00:00+02:00",
+        )
+        prescription = self._pull()
+        self.assertEqual(prescription.latest_vl_result, "< 20 copies/mL")
+        self.assertEqual(prescription.latest_vl_collection_date, date(2026, 9, 18))
+
+        # Without a blood drawn date, the visit's date is used.
+        self._add_eregister_viral_load(
+            "31", "2026-09-25T08:00:00+02:00", ("3e95557e-1110-4d33-b328-0e15a172e7b8", "Undetectable")
+        )
+        prescription.with_user(self.data_clerk).action_refresh_eregister_visit()
+        self.assertEqual(prescription.latest_vl_result, "Undetectable")
+        self.assertEqual(prescription.latest_vl_collection_date, date(2026, 9, 25))
+
+        self._add_eregister_viral_load(
+            "32", "2026-10-01T08:00:00+02:00", ("167589df-be32-47c5-a0b4-bf7990011a9d", "Greater or equals to 20"),
+            drawn="2026-10-01T07:45:00+02:00",
+        )
+        prescription.with_user(self.data_clerk).action_refresh_eregister_visit()
+        self.assertEqual(prescription.latest_vl_result, ">= 20 copies/mL")
+        self.assertEqual(prescription.latest_vl_collection_date, date(2026, 10, 1))
+
     # ------------------------------------------------------------------
     # Warnings for the data clerk
     # ------------------------------------------------------------------

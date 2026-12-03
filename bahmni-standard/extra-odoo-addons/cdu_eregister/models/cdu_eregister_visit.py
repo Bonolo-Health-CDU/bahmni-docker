@@ -95,7 +95,11 @@ def viral_load_text(observation):
         return "%s copies/mL" % observation["valueInteger"]
     if observation.get("valueString"):
         return observation["valueString"].strip()
-    return _label(observation.get("valueCodeableConcept")) or False
+    answer = observation.get("valueCodeableConcept")
+    for system, code in _codes(answer):
+        if system == fc.EREGISTER_CONCEPT_SYSTEM and code in fc.VL_RESULT_ANSWERS:
+            return fc.VL_RESULT_ANSWERS[code]
+    return _label(answer) or False
 
 
 class CduEregisterVisit(models.AbstractModel):
@@ -176,7 +180,7 @@ class CduEregisterVisit(models.AbstractModel):
         if not observations:
             return {}
         observation = observations[0]
-        collected = (
+        collected = self._blood_drawn_date(prescription, observation) or (
             observation.get("effectiveDateTime")
             or (observation.get("effectivePeriod") or {}).get("start")
             or observation.get("issued")
@@ -185,6 +189,21 @@ class CduEregisterVisit(models.AbstractModel):
             "latest_vl_result": viral_load_text(observation),
             "latest_vl_collection_date": fhir_date(collected),
         }
+
+    def _blood_drawn_date(self, prescription, result):
+        """eRegister's form: the blood drawn date answered on the result's visit."""
+        encounter = (result.get("encounter") or {}).get("reference")
+        if not encounter or (fc.EREGISTER_CONCEPT_SYSTEM, fc.CONCEPT_VL_RESULT) not in _codes(result.get("code")):
+            return False
+        drawn = self._observations(
+            prescription,
+            {
+                "encounter": encounter,
+                "code": "%s|%s" % (fc.EREGISTER_CONCEPT_SYSTEM, fc.CONCEPT_VL_BLOOD_DRAWN),
+                "_count": 1,
+            },
+        )
+        return drawn and (drawn[0].get("valueDateTime") or drawn[0].get("valueDate")) or False
 
     # ------------------------------------------------------------------
     # Interpreting the answers
