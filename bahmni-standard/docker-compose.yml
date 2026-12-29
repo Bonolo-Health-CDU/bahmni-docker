@@ -1,7 +1,14 @@
 version: '3.7'
 
+# Rotate container logs so they cannot fill the disk. Without a limit, the json-file
+# driver keeps every line forever (odoo-connect alone once grew to 68 GB).
+# Each container keeps at most max-file x max-size of logs.
 x-default-logging: &default
-  {}
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-50m}
+    max-file: ${LOG_MAX_FILE:-5}
+    compress: "true"
 
 x-loki-logging: &loki
   driver: loki
@@ -130,8 +137,11 @@ services:
     logging: *log-config
     restart: ${RESTART_POLICY}
 
+  # odoo-connect syncs patients and products from OpenMRS/OpenELIS. The CDU's Odoo-only
+  # deployments (COMPOSE_PROFILES=odoo) have no OpenMRS, where it only retried and logged
+  # errors forever. Add "odoo-connect" to COMPOSE_PROFILES where OpenMRS is present.
   odoo-connect:
-    profiles: ["odoo","bahmni-standard"]
+    profiles: ["odoo-connect","bahmni-standard"]
     image: 'bahmni/odoo-connect:${ODOO_CONNECT_IMAGE_TAG:?[ERROR]}'
     environment:
       TZ: ${TZ}
